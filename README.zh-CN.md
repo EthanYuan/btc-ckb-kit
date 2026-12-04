@@ -36,7 +36,7 @@
 | 里程碑 | 状态 |
 | --- | --- |
 | 解析 Bitcoin 交易，算 txid，认出输出类型 | 已完成输入 outpoint、输出金额与脚本读取，以及原生 P2WPKH、OP_RETURN 和 coinbase 识别 |
-| 承诺的生成与匹配 | 未开始 |
+| 承诺的生成与匹配 | 三种 PoC 用途均使用固定 v0 域，支持精确匹配和标记计数 |
 | 在合约里验证 SPV 证明 | 未开始 |
 | 在合约里核对承诺指向的 Cell | 未开始 |
 | 输出核对的基础函数 | 未开始 |
@@ -58,9 +58,15 @@ RUSTUP_TOOLCHAIN=stable make check
 
 用 `input_outpoints()` 和 `outputs()` 按交易内的顺序读取。每个输出提供聪数 `value_sats` 和原始 `script_pubkey`。`p2wpkh_key_hash()` 提取原生 v0 的 20 字节公钥哈希，`is_op_return()` 核对首个操作码，`is_coinbase()` 核对交易是否恰有一个输入且前序 outpoint 为空。原生 P2WPKH 样本取自区块 650000 中序号为 21 的交易，从 0 计数。[样本交易](https://blockstream.info/tx/55cb1060faf3ed84b597a603e12b6d1e1cd70abee533986a29a5066840c7eb8d)
 
+三种 PoC 用途统一使用 ASCII 域 `ckb-btc/commit/v0`。用 Cell 的 outpoint、生成区块哈希和用途调用 `digest(&cell, purpose)`，再用 `output_script` 生成 38 字节脚本。`has_matching_output` 匹配完整脚本。付款还须调用 `has_exactly_one_marked_output`，带有六字节前缀但长度错误的脚本也计入数量。[协议测试向量](vectors/cell-commitment-v0.json)
+
+发送 Bitcoin 封盘承诺或付款前，PoC 客户端等待封盘 Cell 或订单 Cell 达到 24 个 CKB 确认。若 CKB 重组改变生成区块哈希，承诺会失配，卖家已收到的 BTC 仍归卖家。
+
+[承诺测试向量](vectors/cell-commitments.json) 使用 CKB 创世 cellbase 的第 1 号输出、生成区块和该输出的 lock hash。三组期望摘要用 Python 的个性化 BLAKE2b 独立算出。[CKB 来源交易](https://explorer.nervos.org/transaction/0xe2fb199810d49a4d8beec56718ba2593b665db9d52299a0f9e6e75416d73ff5c)
+
 ## 计划中的目录
 
-交易解析器在 `crates/btc-tx/`，测试样本在 `vectors/`。
+交易解析器在 `crates/btc-tx/`，承诺模块在 `crates/commit/`，共用样本在 `vectors/`。
 
 ```txt
 crates/     Rust crate：交易解析、SPV 核对、承诺、输出核对、测试夹具，以及链下的取证和 Bitcoin 交易构造

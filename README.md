@@ -36,7 +36,7 @@ The shared design is in [docs/design.zh-CN.md](docs/design.zh-CN.md): networks a
 | Milestone | Status |
 | --- | --- |
 | Parse a Bitcoin transaction, compute the txid, recognise output types | Complete for input outpoints, output amounts and scripts, native P2WPKH, OP_RETURN and coinbase. |
-| Build and match commitments | Not started |
+| Build and match commitments | All three PoC purposes use the fixed v0 domain, with exact matching and marker counting. |
 | Verify an SPV proof inside a contract | Not started |
 | Check inside a contract which cell a commitment points to | Not started |
 | Basic functions for checking outputs | Not started |
@@ -58,9 +58,15 @@ RUSTUP_TOOLCHAIN=stable make check
 
 Use `input_outpoints()` and `outputs()` to iterate in wire order. Each output exposes `value_sats` and the original `script_pubkey`. `p2wpkh_key_hash()` extracts a native v0 20-byte key hash, `is_op_return()` checks the leading opcode, and `is_coinbase()` checks for exactly one null input outpoint. The native P2WPKH fixture comes from transaction 21 (zero-based) in block 650000. [Fixture transaction](https://blockstream.info/tx/55cb1060faf3ed84b597a603e12b6d1e1cd70abee533986a29a5066840c7eb8d)
 
+The three PoC purposes use the fixed ASCII domain `ckb-btc/commit/v0`. Call `digest(&cell, purpose)` with the CKB outpoint and creation block hash, then `output_script` to build the 38-byte script. Use `has_matching_output` to match the entire script. Payments also require `has_exactly_one_marked_output`, which counts any script with the six-byte prefix, even one with the wrong length. [Protocol test vectors](vectors/cell-commitment-v0.json)
+
+Before sending the Bitcoin seal commitment or payment, the PoC clients wait for 24 CKB confirmations on the sealed cell or order. A reorganization can change the creation block hash and invalidate the commitment after the seller has received BTC.
+
+The [commitment vectors](vectors/cell-commitments.json) use output 1 of the CKB genesis cellbase, its creation block and its lock hash. The three expected digests were calculated independently with Python's personalized BLAKE2b. [CKB source transaction](https://explorer.nervos.org/transaction/0xe2fb199810d49a4d8beec56718ba2593b665db9d52299a0f9e6e75416d73ff5c)
+
 ## Planned layout
 
-The parser is in `crates/btc-tx/` and its fixtures are in `vectors/`.
+Transaction parsing is in `crates/btc-tx/`, commitments in `crates/commit/`, and shared fixtures in `vectors/`.
 
 ```txt
 crates/     Rust crates: transaction parsing, SPV checks, commitments, output checks, test fixtures,

@@ -37,14 +37,14 @@
 | --- | --- |
 | 解析 Bitcoin 交易，算 txid，认出输出类型 | 已完成输入 outpoint、输出金额与脚本读取，以及原生 P2WPKH、OP_RETURN 和 coinbase 识别 |
 | 承诺的生成与匹配 | 三种 PoC 用途均使用固定 v0 域，支持精确匹配和标记计数 |
-| 在合约里验证 SPV 证明 | 真实区块样本和原生验证已完成，待接入 CKB-VM |
-| 在合约里核对承诺指向的 Cell | 未开始 |
-| 输出核对的基础函数 | 未开始 |
+| 在合约里验证 SPV 证明 | CKB-VM 测试合约已按固定实例核实真实区块的两笔交易、块内位置及最低深度 |
+| 在合约里核对承诺指向的 Cell | CKB-VM 已将已确认的承诺交易与所消费输入的 outpoint 和生成区块头连在一起核验 |
+| 输出核对的基础函数 | 已覆盖输入边界、lock 授权、定点付款、有界金额和时间戳型 since |
 | 链下：取证明，构造带承诺的 Bitcoin 交易 | 未开始 |
 
 ## 运行检查
 
-在仓库根目录准备一次 stable Rust 和锁定版本的依赖，之后可以离线运行检查。
+Linux 构建使用 Clang、Python 3 和 Make。在仓库根目录准备一次 stable Rust 和锁定版本的依赖，之后可以离线运行检查。
 
 ```sh
 rustup toolchain install stable --profile minimal --component rustfmt,clippy --target riscv64imac-unknown-none-elf
@@ -52,7 +52,7 @@ cargo +stable fetch --locked
 RUSTUP_TOOLCHAIN=stable make check
 ```
 
-`make check` 检查格式、运行 Clippy 和交易样本测试，并为 CKB 的 RISC-V 目标构建 `no_std` 库。
+`make check` 检查格式、对原生与 RISC-V 代码运行 Clippy、构建测试合约，并在 ckb-testtool 的 CKB-VM 中运行样本。固定版本的 SPV 验证库通过 rust-bitcoin 0.31 的 `no_std` 模式依赖 `core2 0.3.3`。维护者已撤回全部版本，锁文件沿用上游锁定的条目，下游合约解析依赖时也需保留它。[RustSec 维护状态](https://rustsec.org/advisories/RUSTSEC-2026-0105.html)
 
 `btc_tx::StrippedTransaction::parse(bytes)?.txid()` 返回 Bitcoin 线格式顺序的 32 字节摘要。将字节倒序即可得到区块浏览器显示的 txid。样本包括创世块的 coinbase、一笔含三个输入的传统交易，以及同一笔 SegWit 交易去掉和保留 witness 的两种编码。后两笔位于区块 481824 的第 10 和第 12 号位置，从 0 开始计数。[创世区块](https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f) · [区块 481824](https://blockstream.info/block/0000000000000000001c8018d9cb3b742ef25114f27563e3fc4a1902167f9893)
 
@@ -65,6 +65,14 @@ RUSTUP_TOOLCHAIN=stable make check
 [承诺测试向量](vectors/cell-commitments.json) 使用 CKB 创世 cellbase 的第 1 号输出、生成区块和该输出的 lock hash。三组期望摘要用 Python 的个性化 BLAKE2b 独立算出。[CKB 来源交易](https://explorer.nervos.org/transaction/0xe2fb199810d49a4d8beec56718ba2593b665db9d52299a0f9e6e75416d73ff5c)
 
 `btc-ckb-testkit` 以 Bitcoin 主网高度 100800 至 100803 的四个历史区块头构造 SPV Client。`mainnet_100801(0)` 和 `mainnet_100801(1)` 分别生成同一区块内 coinbase 和普通交易的原始交易及证明，两者上方都有两个区块。原生测试离线核验 Client 更新和交易证明。[区块 100801](https://blockstream.info/block/000000000001cc8b34e984092a1eb4b51fe0b9b991b7283f6c859467a662230d)
+
+`btc_ckb_spv::Client::load(dep_index, &type_hash)` 读取指定的 cell dep，核对它的 type hash 与应用创建时绑定的实例一致。`client.verify(stripped_tx, proof, minimum_depth)` 用原交易算出的 txid 验证证明，返回交易、高度、块内序号和实际深度。需要同链的多笔交易共用这枚 Client。`tests/contracts/spv-check/` 中的测试合约在 CKB-VM 里执行这条路径。
+
+启用 `btc-ckb-commit` 的 `ckb-vm` 特性即可调用 `CellReference::from_input(index)`。它按交易中的输入序号读取 outpoint，复算该输入生成区块的完整区块头哈希，包含 nonce。交易的 `header_deps` 须列入该生成区块。
+
+承诺集成测试在 ckb-testtool 中消费测试 Cell。Bitcoin Core 29.0 在隔离的 regtest 链上挖出交易 `68b1896610093fde7ec9bcc3b22fbde04598163945c6b6624cc30c052be979cf`，它花费已成熟的 coinbase，按 v0 域承诺测试创建交易的第 1 号输出，所在区块上方还有一个区块。同一次 CKB-VM 执行同时核验 SPV 证明和承诺脚本。前述主网区块样例单独覆盖公开链的交易收录证明。[regtest 区块样本](vectors/spv-regtest/2017.block.hex)
+
+`btc-ckb-cell-rules` 核对带 type 的输入归属于应用、交易中存在授权用的输入 lock，并检查指定序号的付款输出。普通付款要求没有 type 且 data 为空；保留资产的付款要求同序号输入输出的 type 相同、data 逐字节相同。两者都核对收款 lock 和最低容量。金额函数提供检查溢出的求和、按两种上限中较小者扣费，以及用 128 位中间值计算向下取整的份额。时间函数核对绝对或相对时间戳型 since。
 
 ## 计划中的目录
 

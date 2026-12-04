@@ -19,19 +19,37 @@ pub struct SpvFixture {
 pub fn mainnet_100801(tx_index: u32) -> SpvFixture {
     const HEADERS: &str = include_str!("../../../vectors/spv-mainnet/100800-100803.headers.hex");
     const BLOCK: &str = include_str!("../../../vectors/spv-mainnet/100801.block.hex");
-    let headers: Vec<core::Header> = HEADERS
+    archived_block(100_800, 100_801, HEADERS, BLOCK, tx_index)
+}
+
+/// The ordinary spend mined by Bitcoin Core regtest at height 2017. It commits to
+/// output 1 of the CKB cell-creation fixture using the fixed v0 commitment domain.
+pub fn regtest_commitment() -> SpvFixture {
+    const HEADERS: &str = include_str!("../../../vectors/spv-regtest/2016-2018.headers.hex");
+    const BLOCK: &str = include_str!("../../../vectors/spv-regtest/2017.block.hex");
+    archived_block(2016, 2017, HEADERS, BLOCK, 1)
+}
+
+fn archived_block(
+    start: u32,
+    height: u32,
+    header_lines: &str,
+    block_hex: &str,
+    tx_index: u32,
+) -> SpvFixture {
+    let headers: Vec<core::Header> = header_lines
         .lines()
         .map(|line| deserialize(&hex::decode(line).expect("hex header")).expect("Bitcoin header"))
         .collect();
-    let block = BlockProofGenerator::from_slice(&hex::decode(BLOCK.trim()).expect("hex block"))
+    let block = BlockProofGenerator::from_slice(&hex::decode(block_hex.trim()).expect("hex block"))
         .expect("Bitcoin block");
-    assert_eq!(block.as_ref().header, headers[1]);
+    assert_eq!(block.as_ref().header, headers[(height - start) as usize]);
     assert!(block.as_ref().check_merkle_root());
     headers[0]
         .validate_pow(headers[0].target())
         .expect("bootstrap PoW");
 
-    let mut service = DummyService::bootstrap(100_800, headers[0]).expect("bootstrap client");
+    let mut service = DummyService::bootstrap(start, headers[0]).expect("bootstrap client");
     let initial: packed::SpvClient = service.tip_client().pack();
     let update = service
         .update(headers[1..].to_vec())
@@ -40,17 +58,17 @@ pub fn mainnet_100801(tx_index: u32) -> SpvFixture {
     initial
         .verify_new_client(&client, update, 0)
         .map_err(|error| error as i8)
-        .expect("verified mainnet update");
+        .expect("verified header update");
 
     let header_proof = service
-        .generate_header_proof(100_801)
+        .generate_header_proof(height)
         .expect("MMR proof")
         .expect("covered height");
     let merkle_block = block
         .generate_txoutproof_via_indexes(&[tx_index])
-        .expect("transaction index 0 or 1");
+        .expect("archived transaction index");
     let proof = packed::TransactionProof::new_builder()
-        .height(100_801_u32.pack())
+        .height(height.pack())
         .tx_index(tx_index.pack())
         .header_proof(header_proof.pack())
         .transaction_proof(core::Bytes::from(merkle_block).pack())

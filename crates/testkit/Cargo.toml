@@ -12,4 +12,5 @@ ckb-bitcoin-spv-verifier = { git = "https://github.com/RGBPlusPlus/ckb-bitcoin-s
 hex = "0.4"
 
 [dev-dependencies]
+ckb-testtool = "=0.15.1"
 btc-tx = { path = "../btc-tx" }

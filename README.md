@@ -29,6 +29,8 @@ The kit carries no business logic. It does not know what a round or an order is.
 
 ## Design
 
+[Bitcoin commitments to CKB cells](docs/cell-commitment.md) specifies all three PoC purposes under the fixed v0 domain, including how a buyer authorizes a delivery recipient. It includes offline test vectors and describes compatibility with RGB++.
+
 The shared design is in [docs/design.zh-CN.md](docs/design.zh-CN.md): networks and SPV instances, how a Bitcoin transaction is verified with SPV, the commitment format and the implementation conventions. It is in Chinese for now; an English version will follow once the rules settle.
 
 ## Progress

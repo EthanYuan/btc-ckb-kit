@@ -78,23 +78,26 @@ tx_proof = { tx_index, height, transaction_proof（Merkle block）, header_proof
 **承诺同时绑定 Cell 的 outpoint 和生成它的 CKB 区块哈希。** 区块哈希在区块产生前无法预知，Bitcoin 交易里出现这个哈希，就说明该 Cell 在这笔 Bitcoin 交易构造之前已经上链。赛马用它证明封盘名单早于目标区块。直付订单用它排除创建订单以前的旧付款，并把一笔付款对应到唯一卖单。
 
 ```txt
-commit = ckbhash( "ckb-btc-poc/commit/v1" ‖ purpose ‖ out_point ‖ block_hash ‖ payload )
+body   = out_point ‖ block_hash ‖ payload
+commit = ckbhash( "ckb-btc/commit/v0" ‖ purpose ‖ body )
 
-Bitcoin 输出脚本 = OP_RETURN OP_PUSHBYTES_36 ‖ "CKBP" ‖ commit        共 38 字节
+Bitcoin 输出脚本 = 6a 24 42 54 43 43 ‖ commit[32]                共 38 字节
 
 purpose   0x01 赛马封盘              payload 为空
           0x02 订单付款              payload = pay_vout（u32，小端）
           0x03 订单付款并指定收件人   payload = pay_vout ‖ recipient_lock_hash
 out_point   被承诺 Cell 的 outpoint，36 字节
 block_hash  生成该 Cell 的 CKB 区块哈希，32 字节
-ckbhash     CKB 默认的 blake2b-256
+ckbhash     BLAKE2b，输出 32 字节，personalization 为 ASCII ckb-default-hash
 ```
+
+四字节标记 `BTCC` 表示 BTC Commitment。三种用途的 `body` 分别为 68、72、104 字节。`pay_vout` 是卖家收款输出从零开始的序号，`recipient_lock_hash` 是完整 Molecule `Script` 的 CKB 哈希。
 
 合约核对承诺时不接受调用者自报的区块哈希。它用 `load_input_out_point` 取得被消费 Cell 的 outpoint，用 `load_header` 读取该输入的生成区块头并复算哈希，交易须把这个区块列入 header\_deps。[CKB 交易结构：Header Deps](https://github.com/nervosnetwork/rfcs/blob/master/rfcs/0022-transaction-structure/0022-transaction-structure.md#header-deps)
 
-**发 Bitcoin 交易前先等 CKB 确认。** 若生成该 Cell 的 CKB 区块被重组，Cell 即使重新上链，区块哈希也变了，已经发出的 Bitcoin 承诺不再匹配。赛马封盘后、买家付款前，都先等该 Cell 达到约定的 CKB 确认数，首版取 24 个区块。
+**发 Bitcoin 交易前先等 CKB 确认。** 若生成该 Cell 的 CKB 区块被重组，Cell 即使重新上链，区块哈希也变了，已经发出的 Bitcoin 承诺不再匹配。赛马封盘后、买家付款前，都先等该 Cell 达到约定的 CKB 确认数，首版取 24 个区块，发送前复查生成区块仍在主链上。
 
-**一个承诺输出只承诺一个 Cell；一笔交易里带标记的输出许不许有多个，由业务合约决定。** 订单付款的规则要求交易里以 `OP_RETURN OP_PUSHBYTES_36 "CKBP"` 开头的输出恰好一个，同一笔付款无法结算两张卖单。赛马封盘只要求存在一个与本局匹配的输出，同一笔交易里另有带标记的输出也照常通过。共用的承诺代码因此提供两项分开的检查，由业务合约选用：在交易的输出里找到与期望承诺逐字节相等的那一个；核对带标记的输出在整笔交易里恰好一个。付款两项都用，赛马只用第一项。
+**一个承诺输出只承诺一个 Cell；一笔交易里带标记的输出许不许有多个，由业务合约决定。** 订单付款的规则要求交易里以 `OP_RETURN OP_PUSHBYTES_36 "BTCC"` 开头的输出恰好一个，即使长度错误也计入，同一笔付款无法结算两张卖单。赛马封盘只要求存在一个与本局匹配的输出，同一笔交易里另有带标记的输出也照常通过。共用的承诺代码因此提供两项分开的检查，由业务合约选用：在交易的输出里找到与期望承诺逐字节相等的那一个；核对带标记的输出在整笔交易里恰好一个。付款两项都用，赛马只用第一项。
 
 ## 8. 实现约定
 

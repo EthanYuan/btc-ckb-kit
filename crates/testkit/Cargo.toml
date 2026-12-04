@@ -1,0 +1,15 @@
+[package]
+name = "btc-ckb-testkit"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+bitcoin = "0.31"
+ckb-bitcoin-spv-prover = { git = "https://github.com/RGBPlusPlus/ckb-bitcoin-spv.git", rev = "3f7a0ddf947b35c60ce6c63b7fef2005cb12d0af" }
+ckb-bitcoin-spv-verifier = { git = "https://github.com/RGBPlusPlus/ckb-bitcoin-spv.git", rev = "3f7a0ddf947b35c60ce6c63b7fef2005cb12d0af" }
+hex = "0.4"
+
+[dev-dependencies]
+btc-tx = { path = "../btc-tx" }

@@ -37,7 +37,7 @@
 | --- | --- |
 | 解析 Bitcoin 交易，算 txid，认出输出类型 | 已完成输入 outpoint、输出金额与脚本读取，以及原生 P2WPKH、OP_RETURN 和 coinbase 识别 |
 | 承诺的生成与匹配 | 三种 PoC 用途均使用固定 v0 域，支持精确匹配和标记计数 |
-| 在合约里验证 SPV 证明 | 未开始 |
+| 在合约里验证 SPV 证明 | 真实区块样本和原生验证已完成，待接入 CKB-VM |
 | 在合约里核对承诺指向的 Cell | 未开始 |
 | 输出核对的基础函数 | 未开始 |
 | 链下：取证明，构造带承诺的 Bitcoin 交易 | 未开始 |
@@ -63,6 +63,8 @@ RUSTUP_TOOLCHAIN=stable make check
 发送 Bitcoin 封盘承诺或付款前，PoC 客户端等待封盘 Cell 或订单 Cell 达到 24 个 CKB 确认。若 CKB 重组改变生成区块哈希，承诺会失配，卖家已收到的 BTC 仍归卖家。
 
 [承诺测试向量](vectors/cell-commitments.json) 使用 CKB 创世 cellbase 的第 1 号输出、生成区块和该输出的 lock hash。三组期望摘要用 Python 的个性化 BLAKE2b 独立算出。[CKB 来源交易](https://explorer.nervos.org/transaction/0xe2fb199810d49a4d8beec56718ba2593b665db9d52299a0f9e6e75416d73ff5c)
+
+`btc-ckb-testkit` 以 Bitcoin 主网高度 100800 至 100803 的四个历史区块头构造 SPV Client。`mainnet_100801(0)` 和 `mainnet_100801(1)` 分别生成同一区块内 coinbase 和普通交易的原始交易及证明，两者上方都有两个区块。原生测试离线核验 Client 更新和交易证明。[区块 100801](https://blockstream.info/block/000000000001cc8b34e984092a1eb4b51fe0b9b991b7283f6c859467a662230d)
 
 ## 计划中的目录
 

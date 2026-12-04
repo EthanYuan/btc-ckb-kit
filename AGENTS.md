@@ -34,9 +34,9 @@ This repository is the shared kit: it lets a CKB contract verify a Bitcoin trans
 
 ## Toolchain
 
-Use the stable Rust toolchain with rustfmt, Clippy and the `riscv64imac-unknown-none-elf` target. Run `cargo fetch --locked` once, then `make check` from the repository root for formatting, linting, offline fixture tests and a release build of `btc-tx` for RISC-V.
+Use `rustup toolchain install` from the repository root to install the compiler, components and RISC-V target pinned in `rust-toolchain.toml`. Run `cargo fetch --locked` once, then `make check` from the repository root for formatting, linting, offline fixture tests and a release build of `btc-tx` for RISC-V.
 
-- Contracts build with default stable Rust for `riscv64imac-unknown-none-elf`. CKB-VM has no atomic instructions, so compile with `-C passes=lower-atomic`; otherwise the contract fails at runtime with an invalid instruction. Do not use the older approach of switching off the `a` extension.
+- Contracts build with the pinned stable Rust release for `riscv64imac-unknown-none-elf`. CKB-VM has no atomic instructions, so compile with `-C passes=lower-atomic`; otherwise the contract fails at runtime with an invalid instruction. Do not use the older approach of switching off the `a` extension.
 - The SPV verifier depends on rust-bitcoin, which contains C code. Building it for RISC-V needs clang and the headers from `ckb-c-stdlib`.
 - Contract tests use ckb-testtool. Bitcoin-side fixtures come from real blocks.
 - Use the SPV verifier from `RGBPlusPlus/ckb-bitcoin-spv`, at `3f7a0dd` or later. The repository of the same name under `utxostack` is an old version; do not use it.

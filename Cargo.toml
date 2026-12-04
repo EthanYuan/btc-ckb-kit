@@ -1,3 +1,6 @@
 [workspace]
 members = ["crates/btc-tx", "crates/commit", "crates/testkit"]
 resolver = "2"
+
+[workspace.package]
+rust-version = "1.85"

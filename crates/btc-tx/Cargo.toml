@@ -2,6 +2,7 @@
 name = "btc-tx"
 version = "0.1.0"
 edition = "2021"
+rust-version.workspace = true
 license = "MIT"
 description = "Read witness-stripped Bitcoin transactions for CKB verification"
 

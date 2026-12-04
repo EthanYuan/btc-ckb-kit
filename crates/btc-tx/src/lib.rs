@@ -46,6 +46,8 @@ impl<'a> TxOut<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseError {
     MerkleNodeLength,
+    /// The parser read zero in the input-count position. Full SegWit serialization
+    /// puts its `0x00` marker here. Pass witness-stripped bytes to [`StrippedTransaction::parse`].
     MissingInputs,
     MissingOutputs,
     NonMinimalCompactSize,

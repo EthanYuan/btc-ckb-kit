@@ -47,9 +47,9 @@
 在仓库根目录准备一次 stable Rust 和锁定版本的依赖，之后可以离线运行检查。
 
 ```sh
-rustup toolchain install stable --profile minimal --component rustfmt,clippy --target riscv64imac-unknown-none-elf
-cargo +stable fetch --locked
-RUSTUP_TOOLCHAIN=stable make check
+rustup toolchain install  # 按 rust-toolchain.toml 安装
+cargo fetch --locked
+make check
 ```
 
 `make check` 检查格式、运行 Clippy 和交易样本测试，并为 CKB 的 RISC-V 目标构建 `no_std` 库。

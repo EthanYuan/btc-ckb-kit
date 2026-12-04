@@ -47,9 +47,9 @@ The shared design is in [docs/design.zh-CN.md](docs/design.zh-CN.md): networks a
 From the repository root, prepare stable Rust and the locked dependencies once, then run the offline checks.
 
 ```sh
-rustup toolchain install stable --profile minimal --component rustfmt,clippy --target riscv64imac-unknown-none-elf
-cargo +stable fetch --locked
-RUSTUP_TOOLCHAIN=stable make check
+rustup toolchain install  # reads rust-toolchain.toml
+cargo fetch --locked
+make check
 ```
 
 `make check` checks formatting, runs Clippy and the fixture tests, and builds the `no_std` library for CKB's RISC-V target.

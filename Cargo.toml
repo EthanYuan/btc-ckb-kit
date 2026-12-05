@@ -1,3 +1,13 @@
 [workspace]
-members = ["crates/btc-tx", "crates/commit", "crates/testkit"]
+members = [
+    "crates/btc-tx",
+    "crates/commit",
+    "crates/testkit",
+    "crates/spv",
+    "crates/cell-rules",
+    "crates/offchain",
+    "tests/contracts/spv-check",
+    "tests/contracts/commit-check",
+    "tests/contracts/cell-rules",
+]
 resolver = "2"

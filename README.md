@@ -37,14 +37,15 @@ The shared design is in [docs/design.zh-CN.md](docs/design.zh-CN.md): networks a
 | --- | --- |
 | Parse a Bitcoin transaction, compute the txid, recognise output types | Complete for input outpoints, output amounts and scripts, native P2WPKH, OP_RETURN and coinbase. |
 | Build and match commitments | All three PoC purposes use the fixed v0 domain, with exact matching and marker counting. |
-| Verify an SPV proof inside a contract | Native fixtures and proof verification complete. CKB-VM integration pending. |
-| Check inside a contract which cell a commitment points to | Not started |
-| Basic functions for checking outputs | Not started |
-| Off-chain: fetch proofs, build Bitcoin transactions that carry a commitment | Not started |
+| Verify an SPV proof inside a contract | The CKB-VM test contract verifies both mined transactions, their positions and minimum depth against a pinned client. |
+| Check inside a contract which cell a commitment points to | CKB-VM verifies the mined commitment against the consumed input and its creation header. |
+| Basic functions for checking outputs | Input ownership, lock authorization, positional payouts, bounded amounts and timestamp since are checked. |
+| Fetch Bitcoin proofs off-chain | Fetch and verify proof groups against the registered instance. |
+| Build and locate Bitcoin commitment transactions | Not started |
 
 ## Run the checks
 
-From the repository root, prepare stable Rust and the locked dependencies once, then run the offline checks.
+The Linux build uses Clang, Python 3 and Make. From the repository root, prepare stable Rust and the locked dependencies once, then run the offline checks.
 
 ```sh
 rustup toolchain install stable --profile minimal --component rustfmt,clippy --target riscv64imac-unknown-none-elf
@@ -52,7 +53,7 @@ cargo +stable fetch --locked
 RUSTUP_TOOLCHAIN=stable make check
 ```
 
-`make check` checks formatting, runs Clippy and the fixture tests, and builds the `no_std` library for CKB's RISC-V target.
+`make check` checks formatting, lints native and RISC-V code, builds the test contract and runs the fixtures in ckb-testtool's CKB-VM. The pinned SPV verifier uses rust-bitcoin 0.31 in `no_std` mode. The lockfile retains its upstream `core2 0.3.3` dependency, whose maintainer yanked all versions. Keep this lock entry when resolving a downstream contract. [RustSec maintenance advisory](https://rustsec.org/advisories/RUSTSEC-2026-0105.html)
 
 `btc_tx::StrippedTransaction::parse(bytes)?.txid()` returns the 32 digest bytes in Bitcoin wire order. Reverse the bytes for explorer display. The fixtures cover the genesis coinbase, a three-input legacy transaction, and a SegWit spend in both stripped and witness serialization. The latter two are at zero-based positions 10 and 12 in block 481824. [Genesis block](https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f) · [Block 481824](https://blockstream.info/block/0000000000000000001c8018d9cb3b742ef25114f27563e3fc4a1902167f9893)
 
@@ -65,6 +66,20 @@ Before sending the Bitcoin seal commitment or payment, the PoC clients wait for 
 The [commitment vectors](vectors/cell-commitments.json) use output 1 of the CKB genesis cellbase, its creation block and its lock hash. The three expected digests were calculated independently with Python's personalized BLAKE2b. [CKB source transaction](https://explorer.nervos.org/transaction/0xe2fb199810d49a4d8beec56718ba2593b665db9d52299a0f9e6e75416d73ff5c)
 
 `btc-ckb-testkit` builds an SPV client from four archived Bitcoin mainnet headers (100800–100803). `mainnet_100801(0)` and `mainnet_100801(1)` produce the transaction and its proofs for the coinbase and the ordinary spend in the same block. Both have two blocks above them. The native tests verify the client update and the transaction proofs offline. [Block 100801](https://blockstream.info/block/000000000001cc8b34e984092a1eb4b51fe0b9b991b7283f6c859467a662230d)
+
+`btc_ckb_spv::Client::load(dep_index, &type_hash)` reads the selected cell dep and compares its type hash to the instance pinned by the consuming application. `client.verify(stripped_tx, proof, minimum_depth)` checks the computed txid and returns the transaction, mined height, index and actual depth. Use the same loaded client for transactions that must share a chain. The test contract in `tests/contracts/spv-check/` exercises this path in CKB-VM.
+
+Enable the `ckb-vm` feature of `btc-ckb-commit` to call `CellReference::from_input(index)`. It reads the absolute input's outpoint and hashes that input's full creation header, including its nonce. Include the creation block in `header_deps`.
+
+The commitment integration test consumes a ckb-testtool cell and verifies a Bitcoin transaction mined by Bitcoin Core 29.0 on an isolated regtest chain. Transaction `68b1896610093fde7ec9bcc3b22fbde04598163945c6b6624cc30c052be979cf` spends a mature coinbase, uses the v0 domain to commit to output 1 of the test cell-creation transaction and has one block above it. The test executes the SPV proof and the exact commitment check together in CKB-VM. The independent mainnet fixture above covers public-chain inclusion. [Archived regtest block](vectors/spv-regtest/2017.block.hex)
+
+`btc-ckb-cell-rules` checks that typed inputs belong to the application, finds an authorizing input lock, and verifies a payout at the designated output index. A plain payout has no type and empty data. A preserved payout compares the input and output at the same index, including their type and every data byte. Both enforce the requested recipient and minimum capacity. The crate also provides checked sums, fee deduction, proportional shares with a 128-bit intermediate, and strict absolute or relative timestamp-since decoding.
+
+### Fetching proofs off-chain
+
+The native `btc-ckb-offchain` crate accepts a trusted CKB node and an SPV service through `HttpRpc`. Create a `spv::ProofClient` with the registered type script and the type hash pinned by the application. Construct each `ProofRequest` from stripped transaction bytes, block height, block index and minimum depth. `fetch` aligns the requested depths, retries a rotated Client, and returns proofs in request order plus the exact live outpoint for the CKB cell dep.
+
+Near a transaction size limit, `alternatives` enumerates eligible clients using the CKB indexer. Supply a callback that can fetch or generate proofs for a specific outpoint. The verified groups are sorted by total proof bytes; candidates without available proofs are returned separately. The public service accepts a minimum depth and selects the client itself. [SPV service RPC](https://github.com/RGBPlusPlus/ckb-bitcoin-spv-service/blob/4ef4e5ce8a35cbae406e824727d2a23c15a08db2/README.md#L63-L94)
 
 ## Planned layout
 

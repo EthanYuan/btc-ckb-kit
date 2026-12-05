@@ -16,6 +16,26 @@ pub struct CellReference {
     pub creation_block_hash: [u8; 32],
 }
 
+#[cfg(feature = "ckb-vm")]
+impl CellReference {
+    /// Read an absolute input's outpoint and hash its complete creation header, including the nonce.
+    /// CKB requires that input's creation block in the transaction's header deps.
+    pub fn from_input(index: usize) -> Result<Self, ckb_std::error::SysError> {
+        use ckb_std::{
+            ckb_constants::Source,
+            ckb_types::prelude::*,
+            high_level::{load_header, load_input_out_point},
+        };
+        let point = load_input_out_point(index, Source::Input)?;
+        let header = load_header(index, Source::Input)?;
+        Ok(Self {
+            tx_hash: point.tx_hash().unpack(),
+            output_index: point.index().unpack(),
+            creation_block_hash: ckb_hash::blake2b_256(header.as_slice()),
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Purpose {
     Seal,
@@ -77,10 +97,15 @@ pub fn has_matching_output(tx: &StrippedTransaction<'_>, expected: &[u8; 32]) ->
     tx.outputs().any(|output| output.script_pubkey == script)
 }
 
+/// True for every script beginning with the six-byte marker, regardless of suffix length.
+pub fn is_marked_output_script(script: &[u8]) -> bool {
+    script.starts_with(MARKER)
+}
+
 /// Count scripts beginning with the six-byte marker, including noncanonical suffixes.
 pub fn has_exactly_one_marked_output(tx: &StrippedTransaction<'_>) -> bool {
     let mut marked = tx
         .outputs()
-        .filter(|out| out.script_pubkey.starts_with(MARKER));
+        .filter(|out| is_marked_output_script(out.script_pubkey));
     marked.next().is_some() && marked.next().is_none()
 }
